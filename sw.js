@@ -1,10 +1,10 @@
-const CACHE_NAME = "asistente-control-v11";
+const CACHE_NAME = "asistente-control-v12";
 const APP_SHELL = [
   "./",
-  "./index.html?v=11",
-  "./styles.css?v=11",
-  "./google-config.js?v=11",
-  "./app.js?v=11",
+  "./index.html?v=12",
+  "./styles.css?v=12",
+  "./google-config.js?v=12",
+  "./app.js?v=12",
   "./manifest.json",
   "./icon.svg"
 ];
@@ -26,13 +26,22 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  const { request } = event;
+  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request).then((response) => {
+    fetch(request).then((response) => {
+      if (response.ok) {
         const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return response;
-    }).catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)));
+      }
+      return response;
+    }).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      if (request.mode === "navigate") return await cache.match("./") || Response.error();
+      return Response.error();
+    })
   );
 });

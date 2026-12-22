@@ -52,6 +52,14 @@ const FINANCE_STATUS_LABELS = {
   pending: "Pendiente"
 };
 
+const RECORD_FORMS = {
+  task: { collection: "tasks", view: "tasks", title: "Editar pendiente", name: "Pendiente" },
+  attention: { collection: "attentions", view: "followups", title: "Editar seguimiento", name: "Seguimiento" },
+  event: { collection: "events", view: "schedule", title: "Editar cita o evento", name: "Evento" },
+  finance: { collection: "transactions", view: "finance", title: "Editar movimiento", name: "Movimiento" },
+  expense: { collection: "expenses", name: "Gasto" }
+};
+
 let state = loadState();
 let calendarSyncConfig = loadCalendarSyncConfig();
 let calendarSyncPending = 0;
@@ -392,7 +400,7 @@ async function disconnectGoogleCalendar() {
   toast("Google Calendar desconectado");
 }
 
-function activateView(viewName) {
+function activateView(viewName, scrollToTop = true) {
   const target = $(`.tab[data-view='${viewName}']`);
   const view = $(`#${viewName}`);
   if (!target || !view) return;
@@ -401,7 +409,7 @@ function activateView(viewName) {
   const [title, subtitle] = VIEW_COPY[viewName] || VIEW_COPY.today;
   $("#viewTitle").textContent = title;
   $("#viewSubtitle").textContent = subtitle;
-  if (window.innerWidth < 861) window.scrollTo({ top: 0, behavior: "smooth" });
+  if (scrollToTop && window.innerWidth < 861) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function uid() {
@@ -649,88 +657,86 @@ function normalizeFinanceItem(item) {
   };
 }
 
-function createItem(type, formData) {
-  const base = {
-    id: uid(),
-    createdAt: new Date().toISOString()
+function saveFormItem(type, formData) {
+  const { collection, name } = RECORD_FORMS[type];
+  const records = state[collection];
+  const id = cleanText(formData.get("id"));
+  const existing = id ? records.find((item) => item.id === id) : null;
+  if (id && !existing) {
+    toast("El registro ya no está disponible");
+    return;
+  }
+
+  const data = formItemFields(type, formData, existing);
+  if (existing) {
+    updateItem(collection, id, data);
+  } else {
+    const item = { id: uid(), createdAt: new Date().toISOString(), ...data };
+    if (type === "task") item.done = false;
+    records.unshift(item);
+    saveState();
+    render();
+    if (type === "event") sendCalendarSync("upsert", item);
+  }
+  toast(`${name} ${existing ? "actualizado" : "guardado"}`);
+}
+
+function formItemFields(type, formData, existing) {
+  const text = (name) => cleanText(formData.get(name));
+  const date = (name, inputType) => {
+    const value = formData.get(name);
+    const previous = existing?.[name];
+    return previous && value && value === recordInputValue(previous, inputType) ? previous : value;
   };
-  let createdEvent = null;
 
   if (type === "task") {
-    state.tasks.unshift({
-      ...base,
-      title: cleanText(formData.get("title")),
-      due: formData.get("due"),
+    return {
+      title: text("title"),
+      due: date("due", "datetime-local"),
       priority: formData.get("priority"),
-      notes: cleanText(formData.get("notes")),
-      done: false
-    });
-    toast("Pendiente guardado");
+      notes: text("notes")
+    };
   }
 
   if (type === "attention") {
-    state.attentions.unshift({
-      ...base,
-      person: cleanText(formData.get("person")),
-      subject: cleanText(formData.get("subject")),
+    return {
+      person: text("person"),
+      subject: text("subject"),
       status: formData.get("status"),
-      followUp: formData.get("followUp"),
-      notes: cleanText(formData.get("notes"))
-    });
-    toast("Seguimiento guardado");
+      followUp: date("followUp", "datetime-local"),
+      notes: text("notes")
+    };
   }
 
   if (type === "event") {
-    const editingId = cleanText(formData.get("id"));
-    const eventData = {
-      title: cleanText(formData.get("title")),
-      start: formData.get("start"),
-      end: formData.get("end"),
-      place: cleanText(formData.get("place")),
-      notes: cleanText(formData.get("notes"))
+    return {
+      title: text("title"),
+      start: date("start", "datetime-local"),
+      end: date("end", "datetime-local"),
+      place: text("place"),
+      notes: text("notes")
     };
-    if (editingId) {
-      state.events = state.events.map((item) => item.id === editingId ? { ...item, ...eventData } : item);
-      createdEvent = state.events.find((item) => item.id === editingId) || null;
-      toast("Evento actualizado");
-    } else {
-      createdEvent = { ...base, ...eventData };
-      state.events.unshift(createdEvent);
-      toast("Evento guardado");
-    }
   }
 
+  const amount = Number(formData.get("amount") || 0);
+  const category = formData.get("category");
+  const description = text("description");
   if (type === "expense") {
-    state.expenses.unshift({
-      ...base,
-      description: cleanText(formData.get("description")),
-      amount: Number(formData.get("amount") || 0),
-      category: formData.get("category"),
-      date: formData.get("date")
-    });
-    toast("Gasto guardado");
+    return { description, amount, category, date: date("date", "date") };
   }
 
-  if (type === "finance") {
-    const itemType = normalizeFinanceType(formData.get("type"));
-    state.transactions.unshift({
-      ...base,
-      type: itemType,
-      description: cleanText(formData.get("description")),
-      amount: Number(formData.get("amount") || 0),
-      category: formData.get("category"),
-      date: formData.get("date"),
-      due: formData.get("due"),
-      frequency: normalizeFinanceFrequency(formData.get("frequency")),
-      status: normalizeFinanceStatus(formData.get("status"), itemType),
-      notes: cleanText(formData.get("notes"))
-    });
-    toast("Movimiento guardado");
-  }
-
-  saveState();
-  render();
-  if (createdEvent) sendCalendarSync("upsert", createdEvent);
+  const itemType = normalizeFinanceType(formData.get("type"));
+  return {
+    type: itemType,
+    description,
+    amount,
+    category,
+    date: date("date", "date"),
+    due: date("due", "date"),
+    frequency: normalizeFinanceFrequency(formData.get("frequency")),
+    status: normalizeFinanceStatus(formData.get("status"), itemType),
+    notes: text("notes")
+  };
 }
 
 function addTask({ title, due = "", priority = "media", notes = "" }) {
@@ -772,34 +778,58 @@ function addEvent({ title, start, end = "", place = "", notes = "" }) {
   return event;
 }
 
-function setEventEditMode(event = null) {
-  const form = $("#eventForm");
-  form.elements.id.value = event?.id || "";
-  $("#eventFormTitle").textContent = event ? "Editar cita o evento" : "Nueva cita o evento";
-  $("#saveEventButton").textContent = event ? "Guardar cambios" : "Guardar evento";
-  $("#cancelEventEdit").hidden = !event;
+function recordInputValue(value, inputType) {
+  if (inputType === "date" || inputType === "datetime-local") {
+    const date = parseDate(value);
+    if (!date) return "";
+    return inputType === "date" ? inputDateValue(date) : inputDateTimeValue(date);
+  }
+  return value ?? "";
 }
 
-function editEvent(id) {
-  const event = state.events.find((item) => item.id === id);
-  if (!event) return;
-  activateView("schedule");
-  const form = $("#eventForm");
-  setEventEditMode(event);
-  form.elements.title.value = event.title || "";
-  form.elements.start.value = event.start || "";
-  form.elements.end.value = event.end || "";
-  form.elements.place.value = event.place || "";
-  form.elements.notes.value = event.notes || "";
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
-  form.elements.title.focus({ preventScroll: true });
-}
+function editRecord(type, id) {
+  const { collection, view, title } = RECORD_FORMS[type];
+  const item = state[collection].find((record) => record.id === id);
+  if (!item) return;
 
-function cancelEventEdit() {
-  const form = $("#eventForm");
+  const form = $(`form[data-form='${type}']`);
+  const fields = type === "finance" ? normalizeFinanceItem(item) : item;
   form.reset();
-  setEventEditMode();
-  setDefaultDates();
+  form.querySelector("[data-legacy-category]")?.remove();
+  const category = form.elements.category;
+  if (category && fields.category && !Array.from(category.options).some((option) => option.value === fields.category)) {
+    const option = new Option(fields.category, fields.category);
+    option.dataset.legacyCategory = "";
+    category.add(option);
+  }
+  Array.from(form.elements).forEach((input) => {
+    if (!input.name || !Object.hasOwn(fields, input.name)) return;
+    input.value = recordInputValue(fields[input.name], input.type);
+  });
+  const recurring = type === "finance" && fields.frequency !== "once";
+  form.querySelector("[data-form-title]").textContent = recurring ? "Editar movimiento recurrente" : title;
+  form.querySelector("[type='submit']").textContent = recurring ? "Guardar cambios en la serie" : "Guardar cambios";
+  form.querySelector("[data-cancel-edit]").hidden = false;
+
+  activateView(view, false);
+  const stickyHeader = $(window.innerWidth < 861 ? ".sidebar" : ".topbar");
+  form.style.scrollMarginTop = `${stickyHeader.offsetHeight + 12}px`;
+  form.querySelector("input:not([type='hidden'])").focus({ preventScroll: true });
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function resetRecordForm(form) {
+  form.querySelector("[data-legacy-category]")?.remove();
+  form.reset();
+  if (form.dataset.form === "finance") setDefaultDates();
+  if (!form.elements.id) return;
+
+  form.elements.id.value = "";
+  const title = form.querySelector("[data-form-title]");
+  const submit = form.querySelector("[type='submit']");
+  title.textContent = title.dataset.defaultText;
+  submit.textContent = submit.dataset.defaultText;
+  form.querySelector("[data-cancel-edit]").hidden = true;
 }
 
 function updateItem(collection, id, patch) {
@@ -817,7 +847,9 @@ function deleteItem(collection, id) {
   state[collection] = state[collection].filter((item) => item.id !== id);
   saveState();
   render();
-  if (collection === "events" && $("#eventForm")?.elements.id.value === id) cancelEventEdit();
+  const type = Object.keys(RECORD_FORMS).find((key) => RECORD_FORMS[key].collection === collection);
+  const form = $(`form[data-form='${type}']`);
+  if (form?.elements.id?.value === id) resetRecordForm(form);
   if (collection === "events" && removedItem) sendCalendarSync("delete", removedItem);
 }
 
@@ -1240,6 +1272,7 @@ function renderTasks() {
         ${task.notes ? `<p>${escapeHtml(task.notes)}</p>` : ""}
       </div>
       <div class="item-actions">
+        ${editRecordButton("task", task.id)}
         <button type="button" data-action="toggle-task" data-id="${task.id}">${task.done ? "Abrir" : "Listo"}</button>
         <button type="button" data-action="delete-task" data-id="${task.id}">Borrar</button>
       </div>
@@ -1265,6 +1298,7 @@ function renderAttentions() {
         ${attention.notes ? `<p>${escapeHtml(attention.notes)}</p>` : ""}
       </div>
       <div class="item-actions">
+        ${editRecordButton("attention", attention.id)}
         <button type="button" data-action="close-attention" data-id="${attention.id}">Cerrar</button>
         <button type="button" data-action="delete-attention" data-id="${attention.id}">Borrar</button>
       </div>
@@ -1455,6 +1489,7 @@ function renderFinance() {
         <div class="money ${item.type}">${formatMoney.format(signedAmount)}</div>
         <div class="item-actions">
           ${calendarActions}
+          ${editRecordButton("finance", item.id)}
           ${item.status === "pending" ? `<button type="button" data-action="mark-finance-paid" data-id="${item.id}">Pagado</button>` : ""}
           <button type="button" data-action="delete-finance" data-id="${item.id}">Borrar</button>
         </div>
@@ -1486,6 +1521,10 @@ function renderTimelineItem(item) {
   `;
 }
 
+function editRecordButton(type, id) {
+  return `<button type="button" data-action="edit-record" data-record-type="${type}" data-id="${escapeHtml(id)}">Editar</button>`;
+}
+
 function renderScheduleItem(item) {
   const calendarDate = inputDateValue(item.at);
   const calendarActions = `
@@ -1493,10 +1532,10 @@ function renderScheduleItem(item) {
     <button type="button" data-action="ics-calendar" data-collection="${escapeHtml(item.collection)}" data-id="${escapeHtml(item.rawId)}" data-date="${escapeHtml(calendarDate)}">.ics</button>
   `;
   const actions = {
-    tasks: `<button type="button" data-action="toggle-task" data-id="${item.rawId}">Listo</button>`,
-    attentions: `<button type="button" data-action="close-attention" data-id="${item.rawId}">Cerrar</button>`,
-    events: `<button type="button" data-action="edit-event" data-id="${item.rawId}">Editar</button><button type="button" data-action="delete-event" data-id="${item.rawId}">Borrar</button>`,
-    transactions: `<button type="button" data-action="delete-finance" data-id="${item.rawId}">Borrar</button>`
+    tasks: `${editRecordButton("task", item.rawId)}<button type="button" data-action="toggle-task" data-id="${item.rawId}">Listo</button>`,
+    attentions: `${editRecordButton("attention", item.rawId)}<button type="button" data-action="close-attention" data-id="${item.rawId}">Cerrar</button>`,
+    events: `${editRecordButton("event", item.rawId)}<button type="button" data-action="delete-event" data-id="${item.rawId}">Borrar</button>`,
+    transactions: `${editRecordButton("finance", item.rawId)}<button type="button" data-action="delete-finance" data-id="${item.rawId}">Borrar</button>`
   };
 
   return `
@@ -2010,12 +2049,21 @@ function startVoiceCommand() {
 
 function bindEvents() {
   $$("form[data-form]").forEach((form) => {
+    const title = form.querySelector("[data-form-title]");
+    const submit = form.querySelector("[type='submit']");
+    const cancel = form.querySelector("[data-cancel-edit]");
+    if (cancel) {
+      title.dataset.defaultText = title.textContent;
+      submit.dataset.defaultText = submit.textContent;
+      cancel.addEventListener("click", () => {
+        resetRecordForm(form);
+        form.querySelector("input:not([type='hidden'])").focus({ preventScroll: true });
+      });
+    }
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      createItem(form.dataset.form, new FormData(form));
-      form.reset();
-      if (form.dataset.form === "event") setEventEditMode();
-      setDefaultDates();
+      saveFormItem(form.dataset.form, new FormData(form));
+      resetRecordForm(form);
     });
   });
 
@@ -2059,7 +2107,6 @@ function bindEvents() {
   });
 
   $("#syncCalendarNow").addEventListener("click", syncAllCalendarEvents);
-  $("#cancelEventEdit").addEventListener("click", cancelEventEdit);
   $("#disconnectCalendar").addEventListener("click", disconnectGoogleCalendar);
 
   $("#enableAlarms").addEventListener("click", async () => {
@@ -2119,7 +2166,7 @@ function bindEvents() {
     if (action === "delete-task") deleteItem("tasks", id);
     if (action === "close-attention") updateItem("attentions", id, { status: "cerrada" });
     if (action === "delete-attention") deleteItem("attentions", id);
-    if (action === "edit-event") editEvent(id);
+    if (action === "edit-record") editRecord(button.dataset.recordType, id);
     if (action === "delete-event") deleteItem("events", id);
     if (action === "delete-expense") deleteItem("expenses", id);
     if (action === "mark-finance-paid") updateItem("transactions", id, { status: "paid" });

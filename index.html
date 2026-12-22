@@ -9,7 +9,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.svg">
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=12">
   </head>
   <body>
     <div class="app-shell">
@@ -109,25 +109,27 @@
         <section id="followups" class="view">
           <div class="split-layout">
             <form id="attentionForm" class="panel form-panel" data-form="attention">
-              <h2>Nuevo seguimiento</h2>
+              <div class="panel-head form-title-row">
+                <h2 data-form-title>Nuevo seguimiento</h2>
+                <button class="text-btn" type="button" data-cancel-edit hidden>Cancelar edición</button>
+              </div>
+              <input name="id" type="hidden">
               <label>Persona, caso o asunto
                 <input name="person" type="text" required placeholder="Nombre">
               </label>
               <label>Asunto
                 <input name="subject" type="text" required placeholder="Transporte escolar, documento, solicitud">
               </label>
-              <div class="form-row">
-                <label>Estado
-                  <select name="status">
-                    <option value="abierta">Abierta</option>
-                    <option value="seguimiento">Seguimiento</option>
-                    <option value="cerrada">Cerrada</option>
-                  </select>
-                </label>
-                <label>Próxima revisión
-                  <input name="followUp" type="datetime-local">
-                </label>
-              </div>
+              <label>Próxima revisión
+                <input name="followUp" type="datetime-local">
+              </label>
+              <label>Estado
+                <select name="status">
+                  <option value="abierta">Abierta</option>
+                  <option value="seguimiento">Seguimiento</option>
+                  <option value="cerrada">Cerrada</option>
+                </select>
+              </label>
               <label>Notas
                 <textarea name="notes" rows="4" placeholder="Acuerdos, datos importantes, compromisos"></textarea>
               </label>
@@ -147,22 +149,24 @@
         <section id="tasks" class="view">
           <div class="split-layout">
             <form id="taskForm" class="panel form-panel" data-form="task">
-              <h2>Nuevo pendiente</h2>
+              <div class="panel-head form-title-row">
+                <h2 data-form-title>Nuevo pendiente</h2>
+                <button class="text-btn" type="button" data-cancel-edit hidden>Cancelar edición</button>
+              </div>
+              <input name="id" type="hidden">
               <label>Tarea
                 <input name="title" type="text" required placeholder="Qué hay que hacer">
               </label>
-              <div class="form-row">
-                <label>Vence
-                  <input name="due" type="datetime-local">
-                </label>
-                <label>Prioridad
-                  <select name="priority">
-                    <option value="alta">Alta</option>
-                    <option value="media" selected>Media</option>
-                    <option value="baja">Baja</option>
-                  </select>
-                </label>
-              </div>
+              <label>Vence
+                <input name="due" type="datetime-local">
+              </label>
+              <label>Prioridad
+                <select name="priority">
+                  <option value="alta">Alta</option>
+                  <option value="media" selected>Media</option>
+                  <option value="baja">Baja</option>
+                </select>
+              </label>
               <label>Notas
                 <textarea name="notes" rows="4" placeholder="Detalles, pasos, enlaces o contexto"></textarea>
               </label>
@@ -187,8 +191,8 @@
           <div class="split-layout">
             <form id="eventForm" class="panel form-panel" data-form="event">
               <div class="panel-head form-title-row">
-                <h2 id="eventFormTitle">Nueva cita o evento</h2>
-                <button id="cancelEventEdit" class="text-btn" type="button" hidden>Cancelar edición</button>
+                <h2 data-form-title>Nueva cita o evento</h2>
+                <button class="text-btn" type="button" data-cancel-edit hidden>Cancelar edición</button>
               </div>
               <input name="id" type="hidden">
               <label>Actividad
@@ -208,7 +212,7 @@
               <label>Notas
                 <textarea name="notes" rows="4" placeholder="Objetivo, asistentes, materiales"></textarea>
               </label>
-              <button id="saveEventButton" class="primary-btn" type="submit">Guardar evento</button>
+              <button class="primary-btn" type="submit">Guardar evento</button>
             </form>
 
             <section class="panel">
@@ -254,7 +258,11 @@
 
           <div class="split-layout">
             <form id="financeForm" class="panel form-panel" data-form="finance">
-              <h2>Nuevo movimiento</h2>
+              <div class="panel-head form-title-row">
+                <h2 data-form-title>Nuevo movimiento</h2>
+                <button class="text-btn" type="button" data-cancel-edit hidden>Cancelar edición</button>
+              </div>
+              <input name="id" type="hidden">
               <label>Tipo
                 <select name="type">
                   <option value="income">Ingreso</option>
@@ -267,7 +275,7 @@
               </label>
               <div class="form-row">
                 <label>Valor
-                  <input name="amount" type="number" min="0" step="100" required placeholder="0">
+                  <input name="amount" type="number" min="0" step="any" required placeholder="0">
                 </label>
                 <label>Categoría
                   <select name="category">
@@ -431,7 +439,7 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="google-config.js?v=11"></script>
-    <script src="app.js?v=11"></script>
+    <script src="google-config.js?v=12"></script>
+    <script src="app.js?v=12"></script>
   </body>
 </html>
